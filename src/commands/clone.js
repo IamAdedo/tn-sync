@@ -29,6 +29,9 @@ export async function cloneCommand(positional, options, ui) {
   }
 
   await git(['clone', url, target], { cwd: root });
+  if (config.giteaRemote !== 'origin') {
+    await git(['remote', 'rename', 'origin', config.giteaRemote], { cwd: target });
+  }
   ui.success(`Cloned ${url} -> ${name}`);
 
   const tnIgnore = loadTnIgnore(root);

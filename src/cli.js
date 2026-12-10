@@ -3,6 +3,7 @@ import { initCommand } from './commands/init.js';
 import { pushCommand } from './commands/push.js';
 import { statusCommand } from './commands/status.js';
 import { cloneCommand } from './commands/clone.js';
+import { hooksCommand } from './commands/hooks.js';
 import { UsageError } from './context.js';
 import { installRecoveryHandlers } from './recovery.js';
 import { GitError } from './git.js';
@@ -35,11 +36,16 @@ Commands:
     --force-github
 
   status                Show branch, dirty state and ahead/behind for every repo
-    --json
+    --json                Machine-readable output
+    --mirror              Also compare each working tree with the GitHub backup
+                          (hashes files; slower on large repositories)
 
   clone <gitea-url>     Clone a Gitea repository into the workspace and
                         register its snapshot in the TN backup
     --dir <name>          Target directory name (default: repository name)
+
+  hooks install|remove  Install or remove a post-commit reminder hook in every
+                        discovered sub-repository (or just the current one)
 
 Global:
   -h, --help            Show this help
@@ -62,6 +68,7 @@ const FLAG_OPTIONS = new Map([
   ['--github-only', 'githubOnly'],
   ['--force-github', 'forceGithub'],
   ['--json', 'json'],
+  ['--mirror', 'mirror'],
   ['--help', 'help'],
   ['-h', 'help'],
   ['--version', 'version'],
@@ -130,6 +137,8 @@ export async function main(argv) {
         return await statusCommand(options, ui);
       case 'clone':
         return await cloneCommand(args, options, ui);
+      case 'hooks':
+        return await hooksCommand(args, options, ui);
       default:
         throw new UsageError(`Unknown command: ${command}`);
     }

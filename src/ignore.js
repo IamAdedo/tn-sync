@@ -9,7 +9,10 @@ function globToRegex(glob) {
   let out = '';
   for (let index = 0; index < glob.length; index += 1) {
     const ch = glob[index];
-    if (ch === '*') {
+    if (ch === '\\' && index + 1 < glob.length) {
+      out += escapeRegExp(glob[index + 1]);
+      index += 1;
+    } else if (ch === '*') {
       if (glob[index + 1] === '*') {
         const prev = glob[index - 1];
         const next = glob[index + 2];
