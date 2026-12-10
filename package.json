@@ -1,0 +1,30 @@
+{
+  "name": "tn-sync",
+  "version": "0.1.0",
+  "description": "Dual-remote Git sync: push each project to Gitea, mirror it into a GitHub monorepo backup.",
+  "type": "module",
+  "bin": {
+    "tn": "./bin/tn.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "test": "node --test",
+    "tn": "node ./bin/tn.js"
+  },
+  "files": [
+    "bin",
+    "src"
+  ],
+  "keywords": [
+    "git",
+    "gitea",
+    "github",
+    "monorepo",
+    "backup",
+    "cli"
+  ],
+  "author": "Adedo, Ibrahim Shuaib (iamadedo)",
+  "license": "MIT"
+}
