@@ -115,7 +115,10 @@ export async function mirrorRepo({ root, repo, tnIgnore, dryRun, ui }) {
     restoreMove(move);
   }
 
-  const afterAdd = await getIndexEntries(root, rel);
+  const [afterAdd, initialSummary] = await Promise.all([
+    getIndexEntries(root, rel),
+    stagedSummary(root, rel),
+  ]);
   const nestedGitlinks = afterAdd
     .filter((entry) => entry.mode === '160000')
     .map((entry) => entry.path);
@@ -132,7 +135,9 @@ export async function mirrorRepo({ root, repo, tnIgnore, dryRun, ui }) {
     ui.mirror(`${rel}: excluded by .tnignore: ${ignoredPaths.length} path(s)`);
   }
 
-  let summary = await stagedSummary(root, rel);
+  let summary = nestedGitlinks.length > 0 || ignoredPaths.length > 0
+    ? await stagedSummary(root, rel)
+    : initialSummary;
   const blocked = [];
   for (const change of summary) {
     if (change.status === 'D') continue;
