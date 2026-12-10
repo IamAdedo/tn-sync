@@ -25,6 +25,10 @@ On GitHub, `TalentNation/Missions/solo/mission-01/src/...` is a normal directory
 
 Discovery is recursive: every Git repository below the workspace root is found, at any depth (hidden directories included), and repositories whose `origin` points at GitHub are left out - they belong to the GitHub layer, not the Gitea layer.
 
+## Documentation
+
+- [How to use `tn`](./how-to-use.md) - complete guide: setup, nested workspaces, daily workflows, configuration, recovery and troubleshooting.
+
 
 ---
 
