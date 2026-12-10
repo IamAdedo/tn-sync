@@ -14,6 +14,7 @@ import {
   tnFailure,
   write,
 } from './helpers.js';
+import { moveGitToVault, restoreMove } from '../src/recovery.js';
 
 async function tempDir(t) {
   const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tn-ws-'));
@@ -71,6 +72,51 @@ test('tn status --json reports workspace, Gitea and GitHub state', async (t) => 
   assert.equal(repo.giteaUrl, mission.bare);
 });
 
+test('recursive discovery includes nested non-GitHub repos and skips GitHub origins', async (t) => {
+  const tmp = await tempDir(t);
+  const root = path.join(tmp, 'TalentNation');
+  await fs.mkdir(root);
+  await git(['init', '-b', 'main'], root);
+  await configure(root);
+
+  const makeRepo = async (rel, origin) => {
+    const dir = path.join(root, rel);
+    await fs.mkdir(dir, { recursive: true });
+    await git(['init', '-b', 'main'], dir);
+    await configure(dir);
+    if (origin) await git(['remote', 'add', 'origin', origin], dir);
+    await write(path.join(dir, 'README.md'), '# repo\n');
+    await git(['add', '-A'], dir);
+    await git(['commit', '-m', 'initial'], dir);
+    return dir;
+  };
+
+  await makeRepo('.profile', 'https://gitea.talentnation.ai/user/.profile');
+  await makeRepo('Missions/solo/mission-01', 'https://gitea.talentnation.ai/user/mission-01.git');
+  await makeRepo('vendor/github-clone', 'https://github.com/other/repo.git');
+
+  await tn(['init'], root);
+  const { stdout } = await tn(['status', '--json'], root);
+  const status = JSON.parse(stdout);
+  assert.deepEqual(
+    status.repos.map((repo) => repo.name).sort(),
+    ['.profile', 'Missions/solo/mission-01'],
+  );
+});
+
+test('the .git vault moves a repository aside and restores it', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+
+  const move = moveGitToVault(ws.root, mission.path);
+  await assert.rejects(fs.access(path.join(mission.path, '.git')));
+  await fs.access(move.vaultPath);
+
+  restoreMove(move);
+  await fs.access(path.join(mission.path, '.git'));
+  await assert.rejects(fs.access(move.vaultPath));
+});
+
 test('an interrupted sync is recovered from .tn-recovery on the next invocation', async (t) => {
   const ws = await makeWorkspace(t);
   const mission = ws.repos[0];
@@ -82,6 +128,34 @@ test('an interrupted sync is recovered from .tn-recovery on the next invocation'
   assert.match(`${stdout}${stderr}`, /RECOVER/);
   await fs.access(path.join(mission.path, '.git'));
   await assert.rejects(fs.access(path.join(vault, 'mission.git')));
+});
+
+test('nested repositories are restored from the recovery vault', async (t) => {
+  const ws = await makeWorkspace(t, ['group/mission']);
+  const mission = ws.repos[0];
+  const vaultPath = path.join(ws.root, '.tn-recovery', 'group', 'mission.git');
+  await fs.mkdir(path.dirname(vaultPath), { recursive: true });
+  await fs.rename(path.join(mission.path, '.git'), vaultPath);
+
+  const { stdout, stderr } = await tn(['status'], ws.root);
+  assert.match(`${stdout}${stderr}`, /RECOVER/);
+  await fs.access(path.join(mission.path, '.git'));
+  await assert.rejects(fs.access(vaultPath));
+});
+
+test('tn status --mirror reports backup drift', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+  await write(path.join(mission.path, 'src', 'drift.js'), 'export const drift = 1;\n');
+
+  const before = JSON.parse((await tn(['status', '--json', '--mirror'], ws.root)).stdout);
+  assert.equal(before.repos[0].mirror.inSync, false);
+  assert.ok(before.repos[0].mirror.added >= 1);
+
+  await tn(['push', '-m', 'feat: drift'], mission.path);
+
+  const after = JSON.parse((await tn(['status', '--json', '--mirror'], ws.root)).stdout);
+  assert.equal(after.repos[0].mirror.inSync, true);
 });
 
 test('tn clone registers a new Gitea repository in the backup', async (t) => {
@@ -98,6 +172,41 @@ test('tn clone registers a new Gitea repository in the backup', async (t) => {
   const tree = await remoteTree(ws.githubBare);
   assert.ok(tree.includes('backend-api/main.go'));
   assert.equal((await remoteLog(ws.githubBare))[0], 'backup: add backend-api');
+});
+
+test('tn clone renames origin when giteaRemote is customized', async (t) => {
+  const ws = await makeWorkspace(t);
+  const configPath = path.join(ws.root, '.tnconfig.json');
+  const config = JSON.parse(await fs.readFile(configPath, 'utf8'));
+  config.giteaRemote = 'gitea';
+  await fs.writeFile(configPath, JSON.stringify(config, null, 2));
+  const apiBare = await seedBare({
+    remotes: ws.remotes,
+    name: 'api',
+    files: { 'main.go': 'package main\n' },
+  });
+
+  await tn(['clone', apiBare, '--dir', 'api'], ws.root);
+
+  const { stdout } = await git(['remote'], path.join(ws.root, 'api'));
+  assert.deepEqual(stdout.split(/\r?\n/).filter(Boolean), ['gitea']);
+});
+
+test('tn hooks install adds a post-commit reminder and remove cleans it up', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+  const hookPath = path.join(mission.path, '.git', 'hooks', 'post-commit');
+
+  await tn(['hooks', 'install'], ws.root);
+  await fs.access(hookPath);
+
+  await write(path.join(mission.path, 'src', 'hooked.js'), 'export const hooked = 1;\n');
+  await git(['add', '-A'], mission.path);
+  const { stderr } = await git(['commit', '-m', 'feat: hooked'], mission.path);
+  assert.match(stderr, /\[tn\].*tn push/);
+
+  await tn(['hooks', 'remove'], ws.root);
+  await assert.rejects(fs.access(hookPath));
 });
 
 test('tn clone refuses an existing non-empty directory', async (t) => {

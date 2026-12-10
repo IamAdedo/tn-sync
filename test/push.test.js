@@ -99,6 +99,22 @@ test('--dry-run prints a plan without mutating either remote', async (t) => {
   assert.equal(await remoteCommitCount(ws.githubBare), githubBefore);
 });
 
+test('files over 100 MB are blocked from the GitHub backup', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+  const big = path.join(mission.path, 'big.bin');
+  const handle = await fs.open(big, 'w');
+  await handle.truncate(101 * 1024 * 1024);
+  await handle.close();
+
+  const { stderr } = await tn(['push', '-m', 'chore: add big artifact'], mission.path);
+
+  assert.match(stderr, /blocked files over 100 MB/);
+  assert.ok((await remoteTree(mission.bare)).includes('big.bin'));
+  assert.ok(!(await remoteTree(ws.githubBare)).includes('mission/big.bin'));
+  assert.ok((await remoteTree(ws.githubBare)).includes('mission/src/mission.js'));
+});
+
 test('a failed Gitea push halts the GitHub backup', async (t) => {
   const ws = await makeWorkspace(t);
   const mission = ws.repos[0];

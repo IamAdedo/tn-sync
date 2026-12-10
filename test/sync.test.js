@@ -6,6 +6,7 @@ import {
   makeWorkspace,
   remoteCommitCount,
   remoteLog,
+  remoteMode,
   remoteTree,
   tn,
   write,
@@ -33,6 +34,18 @@ test('tn sync at the root updates every sub-repo and makes one batched backup co
   const tree = await remoteTree(ws.githubBare);
   assert.ok(tree.includes('mission/src/extra.js'));
   assert.ok(tree.includes('backend/src/extra.js'));
+});
+
+test('nested repositories at any depth are synced under their relative path', async (t) => {
+  const ws = await makeWorkspace(t, ['group/mission']);
+  const mission = ws.repos[0];
+
+  await write(path.join(mission.path, 'src', 'nested.js'), 'export const nested = 1;\n');
+  await tn(['sync'], ws.root);
+
+  assert.ok((await remoteTree(ws.githubBare)).includes('group/mission/src/nested.js'));
+  assert.equal(await remoteMode(ws.githubBare, 'group'), '040000');
+  assert.match((await remoteLog(mission.bare))[0], /^chore\(group\/mission\): sync /);
 });
 
 test('--github-only mirrors without pushing to Gitea', async (t) => {
