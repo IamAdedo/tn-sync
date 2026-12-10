@@ -1,15 +1,12 @@
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   git,
   getIndexEntries,
-  hasCommits,
-  hasStagedChanges,
   remoteUrl,
   statusInfo,
   unstagePaths,
 } from './git.js';
 import { nowStamp, renderTemplate, truncateList } from './util.js';
+import { findGitDirs } from './discover.js';
 
 export function giteaCommitMessage(config, repoName, message) {
   if (message) return message;
@@ -19,13 +16,14 @@ export function giteaCommitMessage(config, repoName, message) {
 
 export async function pushRepoToGitea({ repo, config, message, dryRun, ui }) {
   const remote = config.giteaRemote;
-  const url = await remoteUrl(repo.path, remote);
+  const [url, info] = await Promise.all([
+    remoteUrl(repo.path, remote),
+    statusInfo(repo.path),
+  ]);
   if (!url) {
     ui.skip(`${repo.name}: no Gitea remote "${remote}" configured`);
     return { status: 'skipped' };
   }
-
-  const info = await statusInfo(repo.path);
   if (info.detached) {
     ui.skip(`${repo.name}: detached HEAD; check out a branch first`);
     return { status: 'skipped' };
@@ -47,7 +45,7 @@ export async function pushRepoToGitea({ repo, config, message, dryRun, ui }) {
     return { status: 'dry-run' };
   }
 
-  if (!(await hasCommits(repo.path)) && !info.dirty) {
+  if (info.unborn && !info.dirty) {
     ui.skip(`${repo.name}: repository has no commits yet`);
     return { status: 'skipped' };
   }
@@ -60,13 +58,12 @@ export async function pushRepoToGitea({ repo, config, message, dryRun, ui }) {
     ui.gitea(`${repo.name}: committed "${commitMessage}"`);
   }
 
-  const after = await statusInfo(repo.path);
-  if (after.ahead > 0 || !after.upstream) {
-    const args = after.upstream
-      ? ['push', remote, after.branch]
-      : ['push', '-u', remote, after.branch];
+  if (needsPush) {
+    const args = info.upstream
+      ? ['push', remote, info.branch]
+      : ['push', '-u', remote, info.branch];
     await git(args, { cwd: repo.path });
-    ui.gitea(`${repo.name}: pushed ${after.branch} -> ${remote} (${url})`);
+    ui.gitea(`${repo.name}: pushed ${info.branch} -> ${remote} (${url})`);
     return { status: 'pushed', committed };
   }
 
@@ -74,11 +71,8 @@ export async function pushRepoToGitea({ repo, config, message, dryRun, ui }) {
   return { status: 'clean', committed };
 }
 
-export async function stageRootWorkspace({ root, dryRun, ui }) {
-  const embedded = fs
-    .readdirSync(root, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory() && fs.existsSync(path.join(root, entry.name, '.git')))
-    .map((entry) => entry.name);
+export async function stageRootWorkspace({ root, config, tnIgnore, dryRun, ui }) {
+  const embedded = findGitDirs(root, config, tnIgnore).map((repo) => repo.name);
   const excludes = embedded.map((name) => `:!${name}`);
   if (dryRun) {
     ui.dry(`git add -A -- . ${excludes.join(' ')}`.trimEnd());
@@ -108,9 +102,11 @@ export async function commitAndPushRoot({
   scoped = false,
   commitMessage,
 }) {
-  const hasChanges = await hasStagedChanges(root);
-  const info = await statusInfo(root);
-  const url = await remoteUrl(root, config.githubRemote);
+  const [info, url] = await Promise.all([
+    statusInfo(root),
+    remoteUrl(root, config.githubRemote),
+  ]);
+  const hasChanges = info.staged;
   const branch = info.detached ? null : info.branch;
 
   let rootMessage = commitMessage ?? null;

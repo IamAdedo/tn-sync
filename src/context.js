@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { findWorkspaceRoot, loadConfig, listSubRepos } from './config.js';
+import { findWorkspaceRoot, loadConfig } from './config.js';
+import { listSubRepos, toPosixPath } from './discover.js';
 import { loadTnIgnore } from './ignore.js';
 
 export class UsageError extends Error {
@@ -24,17 +25,30 @@ export async function loadContext(startDir = process.cwd()) {
   const root = requireWorkspace(startDir);
   const config = loadConfig(root);
   const tnIgnore = loadTnIgnore(root);
-  const repos = listSubRepos(root, config, tnIgnore);
+  const repos = await listSubRepos(root, config, tnIgnore);
   return { root, config, tnIgnore, repos };
 }
 
+/**
+ * Scope is the deepest Git repository containing `cwd`, however deeply nested.
+ * Falls back to workspace root scope when `cwd` is not inside a repository.
+ */
 export function resolveScope(root, cwd) {
-  const relative = path.relative(root, cwd);
-  if (!relative) return { scope: 'root', repo: null };
-  const first = relative.split(path.sep)[0];
-  const candidate = path.join(root, first);
-  if (fs.existsSync(path.join(candidate, '.git'))) {
-    return { scope: 'repo', repo: { name: first, path: candidate } };
+  const workspaceRoot = path.resolve(root);
+  let dir = path.resolve(cwd);
+  while (dir !== workspaceRoot) {
+    if (fs.existsSync(path.join(dir, '.git'))) {
+      return {
+        scope: 'repo',
+        repo: {
+          name: toPosixPath(path.relative(workspaceRoot, dir)),
+          path: dir,
+        },
+      };
+    }
+    const parent = path.dirname(dir);
+    if (parent === dir) break;
+    dir = parent;
   }
   return { scope: 'root', repo: null };
 }

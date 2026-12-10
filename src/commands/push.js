@@ -52,7 +52,7 @@ export async function pushCommand(options, ui) {
     for (const repo of targets) {
       await mirrorRepo({ root, repo, tnIgnore, dryRun, ui });
     }
-    if (!scope.repo) await stageRootWorkspace({ root, dryRun, ui });
+    if (!scope.repo) await stageRootWorkspace({ root, config, tnIgnore, dryRun, ui });
     await commitAndPushRoot({
       root,
       config,

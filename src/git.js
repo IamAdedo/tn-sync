@@ -69,11 +69,15 @@ export async function statusInfo(dir) {
     dirty: false,
     changed: 0,
     detached: false,
+    unborn: false,
+    staged: false,
   };
   for (const line of stdout.split(/\r?\n/)) {
     if (!line) continue;
     if (line.startsWith('# branch.head ')) {
       info.branch = line.slice('# branch.head '.length).trim();
+    } else if (line.startsWith('# branch.oid ')) {
+      info.unborn = line.slice('# branch.oid '.length).trim() === '(initial)';
     } else if (line.startsWith('# branch.upstream ')) {
       info.upstream = line.slice('# branch.upstream '.length).trim();
     } else if (line.startsWith('# branch.ab ')) {
@@ -85,6 +89,10 @@ export async function statusInfo(dir) {
     } else if (!line.startsWith('#')) {
       info.dirty = true;
       info.changed += 1;
+      if (line[0] === '1' || line[0] === '2' || line[0] === 'u') {
+        const xy = line.split(' ')[1] ?? '..';
+        if (xy[0] !== '.') info.staged = true;
+      }
     }
   }
   if (info.branch === '(detached)') info.detached = true;

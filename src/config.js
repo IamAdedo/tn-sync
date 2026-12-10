@@ -1,6 +1,5 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { isIgnored } from './ignore.js';
 
 export const MARKER_FILE = '.tnroot';
 export const CONFIG_FILE = '.tnconfig.json';
@@ -53,20 +52,6 @@ export function writeConfig(root, config) {
     path.join(root, CONFIG_FILE),
     `${JSON.stringify(config, null, 2)}\n`,
   );
-}
-
-export function listSubRepos(root, config, tnIgnoreRules) {
-  const repos = [];
-  for (const entry of fs.readdirSync(root, { withFileTypes: true })) {
-    if (!entry.isDirectory()) continue;
-    if (entry.name === RECOVERY_DIR) continue;
-    if ((config.ignoreDirs ?? []).includes(entry.name)) continue;
-    const fullPath = path.join(root, entry.name);
-    if (!fs.existsSync(path.join(fullPath, '.git'))) continue;
-    if (isIgnored(tnIgnoreRules, entry.name, true)) continue;
-    repos.push({ name: entry.name, path: fullPath });
-  }
-  return repos.sort((a, b) => a.name.localeCompare(b.name));
 }
 
 export function ensureLocalExcludes(root) {
