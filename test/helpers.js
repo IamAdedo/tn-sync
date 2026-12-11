@@ -72,8 +72,18 @@ export async function addSubRepo({ root, remotes, name, files }) {
   return { name, path: dir, bare };
 }
 
-export async function seedBare({ remotes, name, files }) {
-  const bare = path.join(remotes, `${name}.git`);
+export async function initLocalRepo(dir, origin) {
+  await fs.mkdir(dir, { recursive: true });
+  await git(['init', '-b', 'main'], dir);
+  await configure(dir);
+  if (origin) await git(['remote', 'add', 'origin', origin], dir);
+  await write(path.join(dir, 'README.md'), '# repo\n');
+  await git(['add', '-A'], dir);
+  await git(['commit', '-m', 'initial'], dir);
+  return dir;
+}
+
+export async function seedBare({ remotes, name, files }) {  const bare = path.join(remotes, `${name}.git`);
   await git(['init', '--bare', '-b', 'main', bare], remotes);
   const seed = path.join(remotes, `seed-${name}`);
   await fs.mkdir(seed);

@@ -6,6 +6,7 @@ import path from 'node:path';
 import {
   configure,
   git,
+  initLocalRepo,
   makeWorkspace,
   remoteLog,
   remoteTree,
@@ -79,17 +80,7 @@ test('recursive discovery includes nested non-GitHub repos and skips GitHub orig
   await git(['init', '-b', 'main'], root);
   await configure(root);
 
-  const makeRepo = async (rel, origin) => {
-    const dir = path.join(root, rel);
-    await fs.mkdir(dir, { recursive: true });
-    await git(['init', '-b', 'main'], dir);
-    await configure(dir);
-    if (origin) await git(['remote', 'add', 'origin', origin], dir);
-    await write(path.join(dir, 'README.md'), '# repo\n');
-    await git(['add', '-A'], dir);
-    await git(['commit', '-m', 'initial'], dir);
-    return dir;
-  };
+  const makeRepo = (rel, origin) => initLocalRepo(path.join(root, rel), origin);
 
   await makeRepo('.profile', 'https://gitea.talentnation.ai/user/.profile');
   await makeRepo('Missions/solo/mission-01', 'https://gitea.talentnation.ai/user/mission-01.git');
@@ -156,6 +147,56 @@ test('tn status --mirror reports backup drift', async (t) => {
 
   const after = JSON.parse((await tn(['status', '--json', '--mirror'], ws.root)).stdout);
   assert.equal(after.repos[0].mirror.inSync, true);
+});
+
+test('discovery treats the backup host as GitHub (Enterprise support)', async (t) => {
+  const tmp = await tempDir(t);
+  const root = path.join(tmp, 'TN');
+  await fs.mkdir(root);
+  await git(['init', '-b', 'main'], root);
+  await configure(root);
+
+  await initLocalRepo(path.join(root, 'gitea-project'), 'https://gitea.corp.example/team/app.git');
+  await initLocalRepo(
+    path.join(root, 'github-enterprise-clone'),
+    'https://github.example.com/team/other.git',
+  );
+
+  await tn(['init', '--github', 'https://github.example.com/team/TN.git'], root);
+  const { stdout } = await tn(['status', '--json'], root);
+  const status = JSON.parse(stdout);
+  assert.deepEqual(status.repos.map((repo) => repo.name), ['gitea-project']);
+});
+
+test('tn doctor reports workspace health as JSON', async (t) => {
+  const ws = await makeWorkspace(t);
+
+  const { stdout } = await tn(['doctor', '--json'], ws.root);
+  const report = JSON.parse(stdout);
+  assert.equal(report.root, ws.root);
+  assert.equal(report.errors, 0);
+  assert.ok(report.checks.some((entry) => entry.name === 'workspace' && entry.level === 'ok'));
+
+  await git(['remote', 'remove', 'origin'], ws.repos[0].path);
+  const after = JSON.parse((await tn(['doctor', '--json'], ws.root)).stdout);
+  assert.ok(after.warnings >= 1);
+  assert.ok(
+    after.checks.some(
+      (entry) => entry.name === 'gitea-remote:mission' && entry.level === 'warn',
+    ),
+  );
+});
+
+test('tn hooks install --auto writes an auto-sync hook', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+
+  await tn(['hooks', 'install', '--auto'], ws.root);
+  const hook = await fs.readFile(path.join(mission.path, '.git', 'hooks', 'post-commit'), 'utf8');
+  assert.match(hook, /TN_HOOK_ACTIVE=1 tn push/);
+  assert.match(hook, /tn-hook\.log/);
+
+  await tn(['hooks', 'remove'], ws.root);
 });
 
 test('tn clone registers a new Gitea repository in the backup', async (t) => {

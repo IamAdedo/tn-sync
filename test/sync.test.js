@@ -48,6 +48,22 @@ test('nested repositories at any depth are synced under their relative path', as
   assert.match((await remoteLog(mission.bare))[0], /^chore\(group\/mission\): sync /);
 });
 
+test('--json emits a machine-readable push report', async (t) => {
+  const ws = await makeWorkspace(t);
+  const mission = ws.repos[0];
+  await write(path.join(mission.path, 'src', 'json.js'), 'export const j = 1;\n');
+
+  const dry = JSON.parse((await tn(['push', '--json', '--dry-run'], mission.path)).stdout);
+  assert.equal(dry.scope, 'repo');
+  assert.equal(dry.repo, 'mission');
+  assert.equal(dry.dryRun, true);
+  assert.ok(dry.repos[0].mirror.added.includes('mission/src/json.js'));
+
+  const real = JSON.parse((await tn(['push', '--json', '-m', 'feat: json'], mission.path)).stdout);
+  assert.equal(real.repos[0].gitea.status, 'pushed');
+  assert.equal(real.rootBackup.status, 'pushed');
+});
+
 test('--github-only mirrors without pushing to Gitea', async (t) => {
   const ws = await makeWorkspace(t);
   const mission = ws.repos[0];
