@@ -17,7 +17,7 @@ import {
 import { moveGitToVault, restoreMove } from '../src/recovery.js';
 
 async function tempDir(t) {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tn-ws-'));
+  const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tn-ws-')));
   t.after(async () => {
     await fs.rm(tmp, { recursive: true, force: true });
   });

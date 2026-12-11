@@ -90,7 +90,7 @@ export async function seedBare({ remotes, name, files }) {
 }
 
 export async function makeWorkspace(t, repoNames = ['mission']) {
-  const tmp = await fs.mkdtemp(path.join(os.tmpdir(), 'tn-test-'));
+  const tmp = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'tn-test-')));
   t.after(async () => {
     await fs.rm(tmp, { recursive: true, force: true });
   });
