@@ -8,19 +8,26 @@ export function toPosixPath(value) {
   return value.split(path.sep).join('/');
 }
 
-export function isGithubUrl(url) {
-  if (!url) return false;
-  const lower = String(url).toLowerCase();
-  if (/^[a-z][a-z0-9+.-]*:\/\//.test(lower)) {
+export function urlHost(url) {
+  if (!url) return null;
+  const value = String(url).trim();
+  if (/^[a-zA-Z]:[\\/]/.test(value)) return null; // Windows drive path, not a URL
+  if (/^[a-z][a-z0-9+.-]*:\/\//i.test(value)) {
     try {
-      return new URL(url).hostname.toLowerCase() === 'github.com';
+      return new URL(value).hostname.toLowerCase();
     } catch {
-      return false;
+      return null;
     }
   }
-  const scpLike = /@([^:/]+):/.exec(lower);
-  if (scpLike) return scpLike[1] === 'github.com';
-  return false;
+  const scpLike = /^(?:[^@/\\]+@)?([^:/\\]+):/.exec(value);
+  return scpLike ? scpLike[1].toLowerCase() : null;
+}
+
+export function isGithubUrl(url, extraHosts = []) {
+  const host = urlHost(url);
+  if (!host) return false;
+  if (host === 'github.com') return true;
+  return extraHosts.some((extra) => extra && extra.toLowerCase() === host);
 }
 
 /**
@@ -63,10 +70,12 @@ export function findGitDirs(root, config, tnIgnoreRules) {
  */
 export async function listSubRepos(root, config, tnIgnoreRules) {
   const candidates = findGitDirs(root, config, tnIgnoreRules);
+  const backupHost = urlHost(await remoteUrl(root, config.githubRemote));
+  const githubHosts = backupHost ? [backupHost] : [];
   const repos = [];
   for (const candidate of candidates) {
     const originUrl = await remoteUrl(candidate.path, 'origin');
-    if (isGithubUrl(originUrl)) continue;
+    if (isGithubUrl(originUrl, githubHosts)) continue;
     repos.push({ ...candidate, originUrl });
   }
   return repos;
