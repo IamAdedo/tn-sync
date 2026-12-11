@@ -11,6 +11,13 @@ const HOOK_BODY = `#!/bin/sh
 if [ "$TN_HOOK_ACTIVE" = "1" ]; then exit 0; fi
 echo "[tn] $(basename "$(pwd)"): commit created - run 'tn push' to sync Gitea + GitHub" >&2
 `;
+const HOOK_BODY_AUTO = `#!/bin/sh
+# installed by tn
+# Automatically syncs this repository after each commit (runs in the background).
+if [ "$TN_HOOK_ACTIVE" = "1" ]; then exit 0; fi
+command -v tn >/dev/null 2>&1 || { echo "[tn] tn not found on PATH; skipping auto sync" >&2; exit 0; }
+TN_HOOK_ACTIVE=1 tn push >>"$(git rev-parse --git-dir)/tn-hook.log" 2>&1 &
+`;
 
 async function hooksDirFor(repo) {
   const { stdout } = await git(['rev-parse', '--git-path', 'hooks'], { cwd: repo.path });
@@ -64,9 +71,9 @@ export async function hooksCommand(positional, options, ui) {
         ui.warn(`${repo.name}: backed up existing post-commit hook to post-commit.tn-backup`);
       }
     }
-    fs.writeFileSync(hookPath, HOOK_BODY);
+    fs.writeFileSync(hookPath, options.auto ? HOOK_BODY_AUTO : HOOK_BODY);
     if (process.platform !== 'win32') fs.chmodSync(hookPath, 0o755);
-    ui.success(`${repo.name}: installed post-commit hook`);
+    ui.success(`${repo.name}: installed post-commit hook${options.auto ? ' (auto sync)' : ''}`);
   }
   return 0;
 }

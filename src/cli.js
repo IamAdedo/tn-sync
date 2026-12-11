@@ -4,6 +4,7 @@ import { pushCommand } from './commands/push.js';
 import { statusCommand } from './commands/status.js';
 import { cloneCommand } from './commands/clone.js';
 import { hooksCommand } from './commands/hooks.js';
+import { doctorCommand } from './commands/doctor.js';
 import { UsageError } from './context.js';
 import { installRecoveryHandlers } from './recovery.js';
 import { GitError } from './git.js';
@@ -30,10 +31,12 @@ Commands:
     --gitea-only          Push sub-repositories to Gitea only
     --github-only         Mirror and push the TN backup to GitHub only
     --force-github        Continue the GitHub backup even if a Gitea push failed
+    --json                Emit a machine-readable report on stdout
 
   sync                  Workspace-wide tn push (all discovered sub-repositories)
     --dry-run
     --force-github
+    --json
 
   status                Show branch, dirty state and ahead/behind for every repo
     --json                Machine-readable output
@@ -44,8 +47,14 @@ Commands:
                         register its snapshot in the TN backup
     --dir <name>          Target directory name (default: repository name)
 
-  hooks install|remove  Install or remove a post-commit reminder hook in every
+  hooks install|remove  Install or remove a post-commit hook in every
                         discovered sub-repository (or just the current one)
+    --auto                Hook runs "tn push" in the background after each
+                          commit instead of printing a reminder
+
+  doctor                Diagnose the workspace, remotes, vault and backup index
+    --json
+    --sizes               Also scan repositories for files over 50/100 MB
 
 Global:
   -h, --help            Show this help
@@ -69,6 +78,8 @@ const FLAG_OPTIONS = new Map([
   ['--force-github', 'forceGithub'],
   ['--json', 'json'],
   ['--mirror', 'mirror'],
+  ['--sizes', 'sizes'],
+  ['--auto', 'auto'],
   ['--help', 'help'],
   ['-h', 'help'],
   ['--version', 'version'],
@@ -139,6 +150,8 @@ export async function main(argv) {
         return await cloneCommand(args, options, ui);
       case 'hooks':
         return await hooksCommand(args, options, ui);
+      case 'doctor':
+        return await doctorCommand(options, ui);
       default:
         throw new UsageError(`Unknown command: ${command}`);
     }
