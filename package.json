@@ -1,6 +1,6 @@
 {
   "name": "tn-sync",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Dual-remote Git sync: push each project to Gitea, mirror it into a GitHub monorepo backup.",
   "type": "module",
   "bin": {
@@ -15,7 +15,9 @@
   },
   "files": [
     "bin",
-    "src"
+    "src",
+    "how-to-use.md",
+    "CHANGELOG.md"
   ],
   "keywords": [
     "git",

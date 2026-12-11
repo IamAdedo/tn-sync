@@ -23,7 +23,7 @@ TalentNation/                 GitHub: github.com/<user>/TalentNation
 
 On GitHub, `TalentNation/Missions/solo/mission-01/src/...` is a normal directory with normal files. It is **not** a grey submodule link, and no `.git` metadata is ever uploaded.
 
-Discovery is recursive: every Git repository below the workspace root is found, at any depth (hidden directories included), and repositories whose `origin` points at GitHub are left out - they belong to the GitHub layer, not the Gitea layer.
+Discovery is recursive: every Git repository below the workspace root is found, at any depth (hidden directories included), and repositories whose `origin` points at GitHub are left out - they belong to the GitHub layer, not the Gitea layer. GitHub Enterprise hosts are recognized when they match the workspace backup remote's host.
 
 ## Documentation
 
@@ -146,6 +146,7 @@ Flags:
 | `--gitea-only` | Push sub-repositories to Gitea only; skip the GitHub backup. |
 | `--github-only` | Mirror and push the GitHub backup only; skip Gitea. |
 | `--force-github` | Continue the GitHub backup even if a Gitea push failed. |
+| `--json` | Emit a machine-readable report on stdout (human notices go to stderr). |
 
 ### `tn sync`
 
@@ -221,10 +222,18 @@ Clones a Gitea repository into `TN/<name>` (name derived from the URL unless `--
 ### `tn hooks`
 
 ```text
-tn hooks install|remove
+tn hooks install|remove [--auto]
 ```
 
-Installs or removes a `post-commit` reminder hook in every discovered sub-repository - or only the current repository when run inside one. Existing hooks are backed up to `post-commit.tn-backup` and restored on removal.
+Installs or removes a `post-commit` hook in every discovered sub-repository - or only the current repository when run inside one. Existing hooks are backed up to `post-commit.tn-backup` and restored on removal. `--auto` makes the hook run `tn push` in the background after each commit (with a recursion guard and a log at `.git/tn-hook.log`); without it the hook prints a reminder.
+
+### `tn doctor`
+
+```text
+tn doctor [--json] [--sizes]
+```
+
+Diagnoses the workspace: Git version, root repository and GitHub remote, Gitea remotes per project, pending recovery-vault entries, leftover gitlink entries, ignore files, branch/dirty/ahead-behind state, and (with `--sizes`) files over the 50 MB / 100 MB thresholds. Exits non-zero when errors are found.
 
 
 ---
@@ -306,7 +315,8 @@ src/
 │   ├── push.js        tn push / tn sync orchestration
 │   ├── status.js      tn status (text + JSON, optional mirror drift)
 │   ├── clone.js       tn clone
-│   └── hooks.js       tn hooks install|remove
+│   ├── hooks.js       tn hooks install|remove
+│   └── doctor.js      tn doctor diagnostics
 ├── config.js          workspace root discovery, .tnconfig.json defaults
 ├── context.js         workspace loading and scope resolution
 ├── discover.js        recursive repository discovery + GitHub filtering
@@ -345,7 +355,10 @@ The test suite creates temporary workspaces with bare Git remotes standing in fo
 - interrupted-sync recovery (top-level and nested)
 - 100 MB file blocking
 - `tn clone` (including custom `giteaRemote`)
-- `tn hooks install|remove`
+- `tn hooks install|remove`, including `--auto`
+- `tn doctor --json`
+- `tn push --json` (plan and real run)
+- GitHub Enterprise host classification
 
 No network access is required.
 

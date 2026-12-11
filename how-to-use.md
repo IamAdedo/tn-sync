@@ -165,7 +165,8 @@ a `.git` and a non-GitHub (or missing) `origin`.
 - the `.tn-recovery` vault
 - directory names listed in `ignoreDirs` (default: `node_modules`, `.next`, `dist`)
 - paths matching `.tnignore`
-- nested repositories whose `origin` host is `github.com`
+- nested repositories whose `origin` host is GitHub (`github.com`, or the same
+  host as the workspace backup remote - so GitHub Enterprise works)
 
 Repositories with **no** origin are still managed (they are mirrored, and push
 warns that there is no Gitea remote to push to).
@@ -294,11 +295,12 @@ a workspace (unless a `.tnconfig.json` remains).
 
 ```text
 tn init [--github <url>] [--branch <name>]
-tn push [-m <msg>] [--dry-run] [--gitea-only] [--github-only] [--force-github]
-tn sync [--dry-run] [--force-github]
+tn push [-m <msg>] [--dry-run] [--gitea-only] [--github-only] [--force-github] [--json]
+tn sync [--dry-run] [--force-github] [--json]
 tn status [--json] [--mirror]
 tn clone <gitea-url> [--dir <name>]
-tn hooks install|remove
+tn hooks install|remove [--auto]
+tn doctor [--json] [--sizes]
 tn --help | --version
 ```
 
@@ -317,8 +319,9 @@ error (`already initialized`).
 | `--gitea-only` | only push sub-repositories to Gitea |
 | `--github-only` | only mirror and push the GitHub backup |
 | `--force-github` | continue the GitHub backup even if a Gitea push failed |
+| `--json` | emit a machine-readable report on stdout (notices go to stderr) |
 
-`--gitea-only` and `--github-only` are mutually exclusive.
+`--gitea-only` and `--github-only` are mutually exclusive. The JSON report contains the scope, per-repository Gitea results and mirror changes (or the full dry-run file plan), and the root backup result.
 
 ### `tn sync`
 
@@ -372,10 +375,28 @@ project, and pushes the backup.
 
 ### `tn hooks`
 
-Installs (`install`) or removes (`remove`) a `post-commit` reminder hook. Existing
-hooks are backed up to `post-commit.tn-backup` and restored on removal. Installed
-only in repositories managed by `tn`, or only the current one when run inside a
+Installs (`install`) or removes (`remove`) a `post-commit` hook. Existing hooks
+are backed up to `post-commit.tn-backup` and restored on removal. Installed only
+in repositories managed by `tn`, or only the current one when run inside a
 repository.
+
+With `--auto`, the hook runs `tn push` in the background after each commit,
+guarded against recursion (`TN_HOOK_ACTIVE`) and logged to `.git/tn-hook.log`.
+Without it, the hook only prints a reminder. Auto mode requires `tn` to be on
+`PATH`.
+
+### `tn doctor`
+
+```bash
+tn doctor            # human-readable health report
+tn doctor --json     # machine-readable
+tn doctor --sizes    # also scan for files over 50 MB / 100 MB
+```
+
+Checks the workspace root and config, Git version, recovery-vault leftovers,
+ignore files, the root repository and GitHub remote, gitlink entries in the
+backup index, and every managed repository's Gitea remote, branch and
+ahead/behind state. Exits `1` when errors are found, `0` otherwise.
 
 ### Exit codes
 
@@ -479,6 +500,9 @@ first.
 ---
 
 ## 10. Troubleshooting
+
+Start with `tn doctor` - it checks remotes, branches, the vault, gitlinks and
+ignore files, and points at most of the problems below.
 
 **`Not inside a TN workspace (no .tnroot or .tnconfig.json found)`**
 Run `tn init` at the workspace root, or `cd` into a directory below it. Discovery
